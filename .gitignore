@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Training output (datasets are ignored by the .gitignore files DVC writes)
+runs/
+mlruns/
+mlflow.db
+*.pt
+*.onnx

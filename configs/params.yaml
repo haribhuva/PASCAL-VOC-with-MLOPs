@@ -1,0 +1,5 @@
+prepare:
+  raw_dir: data/raw/VOC2012
+  out_dir: data/processed
+  val_fraction: 0.1
+  seed: 42

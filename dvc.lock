@@ -1,0 +1,35 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python -m app.pipeline.prepare
+    deps:
+    - path: app/pipeline/prepare.py
+      hash: md5
+      md5: 83a4f95673be4c8cb06e37bdfe4304d8
+      size: 1591
+    - path: app/utils/voc.py
+      hash: md5
+      md5: e00762828882d3fe9bf1cccae07c871e
+      size: 1411
+    - path: configs/data.yaml
+      hash: md5
+      md5: 1c36677471fcb1284fe2f10b45bb2342
+      size: 254
+    - path: data/raw/VOC2012
+      hash: md5
+      md5: 563fce6857959223b9324306120c9f25.dir
+      size: 1968641583
+      nfiles: 40179
+    params:
+      params.yaml:
+        prepare:
+          raw_dir: data/raw/VOC2012
+          out_dir: data/processed
+          val_fraction: 0.1
+          seed: 42
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 6499a774d3b45523e5b542414f442c77.dir
+      size: 1340602421
+      nfiles: 23080

@@ -1,0 +1,33 @@
+[project]
+name = "pascal-voc-with-mlops"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Haribhuva31", email = "hari@compubrain.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dvc>=3.67.1",
+    "fastapi>=0.168.4",
+    "matplotlib>=3.11.2",
+    "mlflow>=3.19.0",
+    "netron>=9.4.2",
+    "pytest>=9.2.0",
+    "pyyaml>=6.0.5",
+    "torch>=2.16.0",
+    "torchvision>=0.29.2",
+    "ultralytics>=8.4.255",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[project.scripts]
+pascal-voc-with-mlops = "pascal_voc_with_mlops:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = ""

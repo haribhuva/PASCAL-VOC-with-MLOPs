@@ -1,0 +1,12 @@
+stages:
+  prepare:
+    cmd: python -m app.pipeline.prepare
+    deps:
+      - data/raw/VOC2012
+      - app/pipeline/prepare.py
+      - app/utils/voc.py
+      - configs/data.yaml
+    params:
+      - prepare
+    outs:
+      - data/processed
