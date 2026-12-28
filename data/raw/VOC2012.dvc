@@ -1,0 +1,6 @@
+outs:
+- md5: 563fce6857959223b9324306120c9f25.dir
+  size: 1968641583
+  nfiles: 40179
+  hash: md5
+  path: VOC2012

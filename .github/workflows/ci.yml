@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # The light API packages only, so this doesn't download PyTorch
+      - run: uv sync --frozen --no-default-groups --group serve --group dev
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync pytest
+      - run: docker build -t pascal-voc-api .

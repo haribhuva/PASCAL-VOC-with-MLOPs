@@ -1,0 +1,30 @@
+prepare:
+  raw_dir: data/raw/VOC2012
+  out_dir: data/processed
+  val_fraction: 0.1
+  seed: 42
+
+train:
+  model: yolo26n        # a folder in models/base
+  allow_cpu: false      # full training on a CPU takes days, so it must be allowed on purpose
+  epochs: 50
+  patience: 10
+  imgsz: 640
+  batch: 16
+  freeze: 0             # 11 = keep the backbone unchanged
+  fraction: 1.0         # share of the training photos to use
+  workers: 8
+  seed: 42
+
+export:
+  imgsz: 640
+  max_det: 300
+  nms: true             # remove duplicate boxes inside the ONNX file, so the API doesn't have to
+  conf: 0.001           # keep nearly every box; the API applies its own confidence limit
+  # iou is left at Ultralytics' default, so results match PyTorch
+
+# A trained model is only released if it passes all of these against the model now in use
+release:
+  min_gain: 0.01        # mAP50-95 must improve by at least this much
+  max_class_drop: 0.05  # no class may lose more AP than this
+  max_latency_ms: 300   # median time per photo on the PC that runs the release

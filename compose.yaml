@@ -1,0 +1,21 @@
+services:
+  api:
+    build: .
+    image: pascal-voc-api
+    ports:
+      - "127.0.0.1:8000:8000"   # this PC only: the API has no login
+    volumes:
+      - ./models:/models:ro     # a newly released model is picked up without a restart
+      - ./monitoring:/monitoring   # prediction logs and drift reports
+    user: "${UID:-1000}:${GID:-1000}"   # so the logs belong to you
+    environment:
+      MONITORING_DIR: /monitoring/live
+      TESTS_DIR: /monitoring/tests
+      BASE_MODEL: ${BASE_MODEL:-yolo26n}
+      MODEL_VERSION: ${MODEL_VERSION:-}   # set to a folder name in models/trained to pin it
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    restart: unless-stopped

@@ -1,0 +1,3 @@
+run_id,name,status,version,released,map50_95,map50,latency_ms,model,epochs,imgsz,batch,freeze,fraction,seed,git_commit,git_uncommitted,data_version
+9775abf4aed84566902c3ab6f5bda46e,base-yolo26n,FINISHED,base-yolo26n,True,0.6422,0.8061,23.4,,,,,,,,9618082,True,6499a77
+0531b34b9ff3451bbdb61c413247b9ba,base-yolo26m,FINISHED,base-yolo26m,True,0.7303,0.8832,171.4,,,,,,,,9618082,True,6499a77

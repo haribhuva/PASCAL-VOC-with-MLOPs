@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photo spotter</title>
+  <meta name="description" content="Find people, animals, vehicles and furniture in a photo.">
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffd43b'/%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='none' stroke='%23232046' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+
+<body>
+  <header>
+    <span class="brand">Photo spotter</span>
+  </header>
+
+  <main>
+    <section id="stage" class="stage" aria-label="Photo">
+      <div id="welcome" class="welcome">
+        <div>
+          <h1>What's in your photo?</h1>
+          <p>Drop one here and I'll point out the people, animals, vehicles and furniture I know.</p>
+          <label class="button" for="file">Choose a photo</label>
+          <p class="note">Your photo and its result are saved on this server.</p>
+        </div>
+        <svg class="drawing" viewBox="0 0 420 300" role="img"
+          aria-label="A drawing of a person, a cat and a car, each with a box around it">
+          <g fill="#fff">
+            <circle cx="78" cy="92" r="24" />
+            <path d="M42 236v-68a36 36 0 0 1 72 0v68z" />
+            <path d="M160 236v-52l-4-34 20 15h22l20-15-4 34v52z" />
+            <path d="M262 212v-26q0-12 12-14l18-4 17-28q5-8 14-8h34q9 0 13 8l12 28 10 3q10 3 10 13v28z" />
+          </g>
+          <g fill="#232046">
+            <circle cx="70" cy="90" r="3" />
+            <circle cx="86" cy="90" r="3" />
+            <circle cx="179" cy="184" r="3" />
+            <circle cx="195" cy="184" r="3" />
+            <circle cx="292" cy="214" r="17" />
+            <circle cx="372" cy="214" r="17" />
+          </g>
+          <g fill="none" stroke="#232046" stroke-width="3" stroke-linecap="round">
+            <path d="M71 101q7 6 14 0" />
+            <path d="M182 193q5 5 10 0" />
+          </g>
+          <g fill="none" stroke-width="5">
+            <rect x="28" y="54" width="100" height="194" rx="8" stroke="var(--people)" />
+            <rect x="146" y="138" width="82" height="110" rx="8" stroke="var(--animals)" />
+            <rect x="248" y="118" width="160" height="130" rx="8" stroke="var(--vehicles)" />
+          </g>
+        </svg>
+      </div>
+
+      <div id="result" class="result" hidden>
+        <div class="mat">
+          <div id="frame" class="frame"><img id="photo" alt="Your photo">
+            <div id="boxes"></div>
+          </div>
+        </div>
+        <div class="found">
+          <h2 id="summary" aria-live="polite"></h2>
+          <p id="timing" class="quiet"></p>
+          <ul id="list"></ul>
+          <fieldset id="models" class="choice">
+            <legend>Model</legend>
+          </fieldset>
+          <label class="check"><input id="closer" type="checkbox"><span>Look closer <small>Finds tiny things and crowds,
+                but is much slower</small></span></label>
+          <label class="slider" for="limit">
+            <span>Only show things I'm at least <output id="limitText">25%</output> sure about</span>
+            <input id="limit" type="range" min="5" max="95" step="5" value="25">
+          </label>
+          <label class="button" for="file">Choose another photo</label>
+        </div>
+      </div>
+
+      <p id="message" class="message" role="alert" hidden></p>
+      <input id="file" type="file" accept="image/*">
+    </section>
+
+    <!-- <section>
+      <h2>How accurate are they?</h2>
+      <p id="accuracyNote" class="lead"></p>
+      <div id="accuracy"></div>
+    </section> -->
+  </main>
+</body>
+
+</html>

@@ -1,0 +1,6 @@
+outs:
+- md5: c6dd5953b3207f3f14106fc20f8d431d.dir
+  size: 183
+  nfiles: 1
+  hash: md5
+  path: history

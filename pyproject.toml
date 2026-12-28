@@ -1,0 +1,54 @@
+[project]
+name = "pascal-voc-with-mlops"
+version = "0.1.0"
+description = "PASCAL VOC object detection: data, training, release and API"
+readme = "README.md"
+authors = [
+    { name = "Haribhuva31", email = "hari@compubrain.com" }
+]
+requires-python = ">=3.12"
+# What the API needs. OpenCV comes from the `serve` or `train` group below.
+dependencies = [
+    "fastapi>=0.168.4",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.23.0",
+    "python-multipart>=0.0.37",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+# Docker image and CI: OpenCV without window support, so no graphics libraries are needed
+serve = ["opencv-python-headless>=4.12.0"]
+# Data, training and export. Ultralytics brings the normal opencv-python.
+train = [
+    "dvc>=3.67.1",
+    "matplotlib>=3.11.2",
+    "mlflow>=3.19.0",
+    "netron>=9.4.2",
+    "onnx>=1.24.0",
+    "onnxslim>=0.1.101",
+    "pyyaml>=6.0.5",
+    "torch>=2.16.0",
+    "torchvision>=0.29.2",
+    "ultralytics>=8.4.255",
+]
+dev = ["httpx2>=2.18.2", "pytest>=9.2.0", "ruff>=0.14.0"]
+
+[tool.uv]
+default-groups = ["train", "dev"]
+# Both groups install the same `cv2` folder, so they can never be installed together
+conflicts = [[{ group = "serve" }, { group = "train" }]]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = ""
