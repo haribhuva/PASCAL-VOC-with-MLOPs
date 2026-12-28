@@ -122,9 +122,9 @@ A new model replaces the current one only if:
 - [x] MLflow record of every run, with its settings and scores
 
 **Later**
-- [ ] Return the photo with the boxes drawn on it
+- [x] Show the photo with the boxes drawn on it
 - [ ] Video and webcam input
-- [ ] Simple web page for trying the model
+- [x] Web page for trying the model
 - [x] Monitoring of speed, confidence and class counts, with drift checks
 - [ ] Retraining when the incoming photos change
 
@@ -158,11 +158,24 @@ docker compose up -d --build
 curl -F file=@photo.jpg "http://127.0.0.1:8000/predict?confidence=0.25"
 ```
 
-Interactive docs: <http://127.0.0.1:8000/docs>. Without Docker: `uv run uvicorn app.main:app`.
+**Web page:** <http://127.0.0.1:8000>. Drop in a photo to see the boxes, and switch between the models. An accuracy chart is ready but switched off: remove the comment around it in `app/web/index.html` to show it.
 
-**Which model runs?** The newest one in `models/trained/`, or the base model if there is none. The API checks every 30 seconds and swaps without a restart. If a new model can't be loaded, the previous one stays in use.
+**Crowds and tiny objects:** turn on "Look closer" (`closer=true` in the API). It also searches 5 enlarged tiles per side. It takes 1 to 2 seconds with YOLO26n, and it is slightly less accurate on normal photos (0.791 instead of 0.824 mAP50 on 60 val photos), so it is off by default. These predictions are not used for drift checks.
 
-**Roll back:** `MODEL_VERSION=<folder name> docker compose up -d`
+Interactive API docs: <http://127.0.0.1:8000/docs>. Without Docker: `uv run uvicorn app.main:app`.
+
+**While you change code:** `docker compose -f compose.yaml -f compose.dev.yaml up -d` restarts the server by itself when a file in `app/` changes. For HTML, CSS and JavaScript, reload the page.
+
+**Which model runs?** The one chosen by the last upgrade. Before the first upgrade: the newest one in `models/trained/`, or the base model if there is none. The API checks every 30 seconds and swaps without a restart. If a new model can't be loaded, the previous one stays in use.
+
+**Upgrade, or go back:**
+
+```bash
+uv run python -m app.pipeline.upgrade                 # list the models
+uv run python -m app.pipeline.upgrade base-yolo26m    # use this one
+```
+
+Each model becomes a version of `pascal-voc-detector` in the MLflow model registry, and the alias `in-use` shows which one is running. `release` does this by itself for a model that passes the check.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -171,8 +184,9 @@ Interactive docs: <http://127.0.0.1:8000/docs>. Without Docker: `uv run uvicorn 
 | `INFERENCE_CONCURRENCY` | 2 | Predictions at the same time |
 | `INFERENCE_THREADS` | CPU cores ÷ concurrency | Threads per prediction |
 | `MAX_UPLOAD_MB` | 10 | Largest photo file |
+| `SAVE_TESTS` | true | Keep every tested photo with its result |
 
-To change the last three in Docker, add them under `environment` in `compose.yaml`.
+To change the last four in Docker, add them under `environment` in `compose.yaml`.
 
 **Speed** with YOLO26n on the CPU above: about 31 ms per request, and about 40 photos per second with 8 clients.
 
@@ -194,13 +208,15 @@ git add . && git commit -m "Update experiments and drift" && git push
 
 | Tool | Keeps |
 |---|---|
-| MLflow | Every experiment, including failed and rejected ones: settings, scores, charts, weights, Git commit, uncommitted changes and data version. Also a drift chart per model. |
+| MLflow | Every experiment, including failed and rejected ones: settings, scores, charts, weights, Git commit, uncommitted changes and data version. Also every tested photo with its result, every model version, and a drift chart per model. |
 | DVC | The prediction logs (`monitoring/history.dvc`) |
 | GitHub | Tables to read anywhere: [`reports/experiments.csv`](reports/experiments.csv), and `reports/drift.csv` after the first drift check |
 
 `train` and `release` log to MLflow by themselves. Open the charts with `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`. To use a shared MLflow server, for example from Colab, set `MLFLOW_TRACKING_URI`.
 
-**How drift is found:** the API logs every prediction (never the photo). Each group of 200 is compared with how the same model behaved on the val photos. `GET /drift` shows the last result, and drift is written to the API log as a warning.
+**Tested photos:** the API saves every photo with its result in `monitoring/tests/`. `track` copies them to the MLflow experiment `pascal-voc-tests`, with the boxes drawn on. They stay on this PC: Git ignores them. Set `SAVE_TESTS=false` before other people use the API, or tell them that their photos are kept.
+
+**How drift is found:** the API logs numbers about every prediction. Each group of 200 is compared with how the same model behaved on the val photos. `GET /drift` shows the last result, and drift is written to the API log as a warning.
 
 | Compared | What a change can mean |
 |---|---|
@@ -238,17 +254,18 @@ app/
   entity/       API response formats
   inference/    finds, loads, swaps and runs the ONNX model
   monitoring/   logs predictions and checks them for drift
-  pipeline/     prepare, validate, train, evaluate, release, track
+  pipeline/     prepare, validate, train, evaluate, release, upgrade, track
+  web/          the web page: plain HTML, CSS and JavaScript, no build step
   utils/        VOC labels, config files, architecture picture
 configs/        data.yaml, params.yaml, dvc.yaml, dvc.lock
 data/           raw and processed data, tracked by DVC
 models/
   base/<name>/        pretrained <name>.pt, model.onnx, metadata.json, reference.jsonl
   trained/<version>/  best.pt, model.onnx, metadata.json, reference.jsonl
-monitoring/     live/ (API logs, this PC only) and history/ (snapshots in DVC)
+monitoring/     live/ (API logs), tests/ (tested photos), history/ (log snapshots in DVC)
 reports/        data check, release results, experiment and drift tables
 tests/          unit tests
-Dockerfile, compose.yaml, .github/workflows/ci.yml
+Dockerfile, compose.yaml, compose.dev.yaml, .github/workflows/ci.yml
 ```
 
 ## Known issues

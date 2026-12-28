@@ -24,6 +24,7 @@ from app.inference.registry import (
     write_reference,
 )
 from app.pipeline.evaluate import evaluate
+from app.pipeline.upgrade import upgrade
 from app.utils.config import load_class_names, load_params
 
 TRAINED_WEIGHTS = Path("runs/train/weights/best.pt")
@@ -157,7 +158,8 @@ def main() -> None:
     if reasons:
         print(f"Not released, {baseline['version']} stays in use:", *reasons, sep="\n- ")
     else:
-        print(f"Released {version}. A running API picks it up by itself.")
+        print(f"Released {version}")
+        upgrade(version)
 
 
 if __name__ == "__main__":

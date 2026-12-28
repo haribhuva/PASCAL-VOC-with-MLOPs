@@ -9,6 +9,8 @@ import yaml
 
 EXPERIMENT = "pascal-voc"
 DRIFT_EXPERIMENT = "pascal-voc-drift"
+TESTS_EXPERIMENT = "pascal-voc-tests"
+MODEL_NAME = "pascal-voc-detector"  # in the MLflow model registry
 LOCK_FILE = Path("configs/dvc.lock")
 
 

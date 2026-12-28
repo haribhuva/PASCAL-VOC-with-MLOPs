@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from app.core.exception import InvalidImageError
-from app.inference.predictor import decode_image, letterbox
+from app.inference.predictor import Detector, decode_image, letterbox, tile_corners
 
 
 @pytest.mark.parametrize("height, width", [(375, 500), (500, 375), (2000, 3000), (10, 900), (1, 1)])
@@ -31,3 +31,39 @@ def test_decode_reads_an_image():
 def test_decode_rejects_other_files(data):
     with pytest.raises(InvalidImageError):
         decode_image(data)
+
+
+@pytest.mark.parametrize("width, height", [(656, 784), (6000, 4000), (3, 900), (1, 1)])
+def test_tiles_cover_the_whole_photo(width, height):
+    side, corners = tile_corners(width, height, 5)
+    seen = np.zeros((height, width), bool)
+    for x, y in corners:
+        assert x >= 0 and y >= 0
+        seen[y : y + side, x : x + side] = True
+    assert seen.all()
+    assert len(corners) <= 49
+
+
+def test_looking_closer_reports_each_object_once():
+    """The fake model finds bright rectangles, but only in tiles, as with tiny objects."""
+    image = np.zeros((400, 400, 3), np.uint8)
+    image[150:170, 150:165] = 255
+    image[390:400, 0:12] = 255  # in the corner of the photo
+
+    class Fake(Detector):
+        def __init__(self):
+            pass
+
+        def predict(self, image, confidence=0.25):
+            if image.shape[0] == 400:
+                return np.empty((0, 4)), np.empty(0), np.empty(0, int)
+            count, _, stats, _ = cv2.connectedComponentsWithStats((image[..., 0] > 0).astype("u1"))
+            x, y, w, h = stats[1:, :4].T
+            return (
+                np.stack([x, y, x + w, y + h], 1).astype(float),
+                np.full(count - 1, 0.5),
+                np.zeros(count - 1, int),
+            )
+
+    boxes, _, _ = Fake().predict_closer(image)
+    assert sorted(boxes.tolist()) == [[0, 390, 12, 400], [150, 150, 165, 170]]

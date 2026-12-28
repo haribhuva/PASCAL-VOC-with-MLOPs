@@ -16,6 +16,7 @@ from app.core.exception import InvalidImageError  # noqa: E402
 from app.inference.registry import MODEL_FILE, read_metadata  # noqa: E402
 
 STRIDE = 32  # the model needs sides that divide by 32
+CLOSER_PARTS = 5  # tiles per long side when looking closer
 PAD_COLOUR = (114, 114, 114)  # same grey as in YOLO training
 
 cv2.setNumThreads(1)  # leave the CPU cores to ONNX Runtime
@@ -48,6 +49,20 @@ def letterbox(image: np.ndarray, size: int) -> tuple[np.ndarray, float, int, int
             image, top, pad_h - top, left, pad_w - left, cv2.BORDER_CONSTANT, value=PAD_COLOUR
         )
     return image, scale, left, top
+
+
+def tile_corners(width: int, height: int, parts: int) -> tuple[int, list[tuple[int, int]]]:
+    """Square tiles that cover the photo and overlap by a quarter. Returns their side and corners.
+
+    The side depends on the photo, so a large photo never needs more tiles than a small one.
+    """
+    side = max(1, -(-max(width, height) // parts))
+    step = max(1, side * 3 // 4)
+    xs, ys = (
+        sorted({min(start, max(0, length - side)) for start in range(0, length, step)})
+        for length in (width, height)
+    )
+    return side, [(x, y) for y in ys for x in xs]
 
 
 class Detector:
@@ -85,3 +100,33 @@ class Detector:
         boxes = (rows[:, :4] - (left, top, left, top)) / scale
         boxes = boxes.clip(0, (width, height, width, height))
         return boxes, rows[:, 4], classes
+
+    def predict_closer(
+        self, image: np.ndarray, confidence: float = 0.25, parts: int = CLOSER_PARTS
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Like `predict`, but also looks at enlarged tiles. Finds tiny objects, much slower."""
+        height, width = image.shape[:2]
+        side, corners = tile_corners(width, height, parts)
+        results = [self.predict(image, confidence)]
+        edge = side / 200
+        for x, y in corners:
+            tile = image[y : y + side, x : x + side]
+            boxes, scores, classes = self.predict(tile, confidence)
+            tile_h, tile_w = tile.shape[:2]
+            # A box that touches an inner edge is cut in half. The next tile shows all of it.
+            whole = (
+                ((boxes[:, 0] > edge) | (x == 0))
+                & ((boxes[:, 1] > edge) | (y == 0))
+                & ((boxes[:, 2] < tile_w - edge) | (x + tile_w == width))
+                & ((boxes[:, 3] < tile_h - edge) | (y + tile_h == height))
+            )
+            results.append((boxes[whole] + (x, y, x, y), scores[whole], classes[whole]))
+
+        boxes, scores, classes = map(np.concatenate, zip(*results, strict=True))
+        # The same object can be found in several tiles: keep its best box
+        corner_size = np.concatenate([boxes[:, :2], boxes[:, 2:] - boxes[:, :2]], 1)
+        keep = cv2.dnn.NMSBoxesBatched(
+            corner_size.tolist(), scores.tolist(), classes.tolist(), confidence, 0.5
+        )
+        keep = np.asarray(keep, dtype=int).reshape(-1)
+        return boxes[keep], scores[keep], classes[keep]

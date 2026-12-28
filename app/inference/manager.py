@@ -4,10 +4,10 @@ import threading
 from pathlib import Path
 
 from app.core import constants
-from app.core.exception import ModelNotReadyError
+from app.core.exception import ModelNotReadyError, UnknownModelError
 from app.core.logger import get_logger
 from app.inference.predictor import Detector
-from app.inference.registry import candidates
+from app.inference.registry import base_models, candidates, read_metadata
 from app.monitoring.recorder import Recorder
 
 logger = get_logger(__name__)
@@ -28,6 +28,8 @@ class ModelManager:
         self._path: Path | None = None
         self._loaded: tuple[Detector, Recorder | None] | None = None
         self._broken: set[Path] = set()
+        self._others: dict[str, Detector] = {}
+        self._others_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -41,6 +43,35 @@ class ModelManager:
     @property
     def detector(self) -> Detector:
         return self.loaded[0]
+
+    def get(self, version: str | None) -> tuple[Detector, Recorder | None]:
+        """The current model, or another one to compare it with. Only the current one records."""
+        current = self.loaded
+        if version is None or version == current[0].version:
+            return current
+        with self._others_lock:  # load each one once, and only when somebody asks for it
+            if version not in self._others:
+                for path in base_models(self._models_dir):
+                    if read_metadata(path)["version"] == version:
+                        self._others[version] = Detector(path, constants.INFERENCE_THREADS)
+                        break
+                else:
+                    raise UnknownModelError(f"There is no model called {version}")
+            return self._others[version], None
+
+    def scores(self) -> list[dict]:
+        """Every model that `get` accepts, current one first, with its scores on the val photos."""
+        current = self.loaded[0].version
+        paths = dict.fromkeys([self._path, *base_models(self._models_dir)])
+        found = [read_metadata(path) for path in paths]
+        return [
+            {
+                "version": metadata["version"],
+                "current": metadata["version"] == current,
+                "metrics": metadata.get("metrics"),
+            }
+            for metadata in found
+        ]
 
     def refresh(self) -> None:
         """Load the best candidate. If it is broken, try the next one."""

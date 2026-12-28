@@ -10,7 +10,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-default-groups --group serve --no-install-project
 
 FROM python:3.12-slim
-ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1 MODELS_DIR=/models MONITORING_DIR=/tmp/monitoring
+ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1 MODELS_DIR=/models MONITORING_DIR=/tmp/monitoring \
+    TESTS_DIR=/tmp/tests
 WORKDIR /srv
 RUN useradd --system --no-create-home api
 COPY --from=build /srv/.venv .venv

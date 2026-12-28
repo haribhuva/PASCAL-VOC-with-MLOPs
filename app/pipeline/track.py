@@ -1,4 +1,4 @@
-"""Save everything that happened: drift charts to MLflow, prediction logs to DVC, tables for Git.
+"""Save everything: tests and drift charts to MLflow, prediction logs to DVC, tables for Git.
 
 python -m app.pipeline.track
 """
@@ -10,10 +10,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cv2
 import mlflow
 
-from app.core.constants import MONITORING_DIR
-from app.utils.tracking import DRIFT_EXPERIMENT, EXPERIMENT, connect
+from app.core.constants import MONITOR_CONFIDENCE, MONITORING_DIR, TESTS_DIR
+from app.utils.tracking import DRIFT_EXPERIMENT, EXPERIMENT, TESTS_EXPERIMENT, connect
 
 EXPERIMENTS_TABLE = Path("reports/experiments.csv")
 DRIFT_TABLE = Path("reports/drift.csv")
@@ -94,6 +95,48 @@ def sync_drift(folder: Path = MONITORING_DIR) -> None:
     print(f"{len(reports)} drift checks ({new} new), {bad} with drift -> {DRIFT_TABLE}")
 
 
+def draw(photo: Path, result: dict):
+    """The photo with its boxes, or None if it can't be read."""
+    image = cv2.imread(str(photo))
+    if image is None:
+        return None
+    for found in result["detections"]:
+        if found["confidence"] < MONITOR_CONFIDENCE:
+            continue
+        x1, y1, x2, y2 = map(round, found["box"])
+        cv2.rectangle(image, (x1, y1), (x2, y2), (148, 79, 236), 2)
+        label = f"{found['name']} {found['confidence']:.0%}"
+        cv2.putText(
+            image, label, (x1, max(12, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3
+        )
+        cv2.putText(
+            image, label, (x1, max(12, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1
+        )
+    return image
+
+
+def sync_tests(folder: Path = TESTS_DIR) -> None:
+    """One MLflow run per tested photo, with the photo, the drawn boxes and the full result."""
+    connect(TESTS_EXPERIMENT)
+    runs = mlflow.search_runs(
+        experiment_names=[TESTS_EXPERIMENT], max_results=50_000, output_format="list"
+    )
+    done = {run.info.run_name for run in runs if run.info.status == "FINISHED"}
+    tests = sorted(p for p in folder.glob("[!.]*") if (p / "result.json").is_file())
+    new = [path for path in tests if path.name not in done]
+    for path in new:
+        result = json.loads((path / "result.json").read_text())
+        sure = [d for d in result["detections"] if d["confidence"] >= MONITOR_CONFIDENCE]
+        with mlflow.start_run(run_name=path.name):
+            mlflow.log_params({key: result[key] for key in ("model_version", "closer")})
+            mlflow.log_metrics({"objects": len(sure), "inference_ms": result["inference_ms"]})
+            mlflow.log_artifacts(str(path))
+            image = draw(next(path.glob("photo.*")), result)
+            if image is not None:
+                mlflow.log_image(image[..., ::-1], "boxes.jpg")
+    print(f"{len(tests)} tests ({len(new)} new) -> MLflow")
+
+
 def snapshot_logs(live: Path = MONITORING_DIR, history: Path = HISTORY_DIR) -> None:
     """Copy the live logs and let DVC store the copy.
 
@@ -111,4 +154,5 @@ def snapshot_logs(live: Path = MONITORING_DIR, history: Path = HISTORY_DIR) -> N
 if __name__ == "__main__":
     write_experiments()
     sync_drift()
+    sync_tests()
     snapshot_logs()

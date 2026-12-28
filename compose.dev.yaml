@@ -1,0 +1,7 @@
+# Development: the server restarts by itself when a file in app/ changes.
+# docker compose -f compose.yaml -f compose.dev.yaml up -d
+services:
+  api:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    volumes:
+      - ./app:/srv/app:ro

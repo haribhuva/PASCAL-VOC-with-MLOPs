@@ -16,6 +16,8 @@ INFERENCE_THREADS = int(
 QUEUE_TIMEOUT_SECONDS = float(os.getenv("QUEUE_TIMEOUT_SECONDS", "5"))
 
 MONITORING_DIR = Path(os.getenv("MONITORING_DIR", "monitoring/live"))
+TESTS_DIR = Path(os.getenv("TESTS_DIR", "monitoring/tests"))
+SAVE_TESTS = os.getenv("SAVE_TESTS", "true").lower() == "true"
 DRIFT_WINDOW = int(os.getenv("DRIFT_WINDOW", "200"))  # predictions per drift check
 DRIFT_LIMIT = float(os.getenv("DRIFT_LIMIT", "0.25"))  # PSI above this counts as drift
 MONITOR_CONFIDENCE = 0.25  # fixed, so logs stay comparable whatever the caller asks for

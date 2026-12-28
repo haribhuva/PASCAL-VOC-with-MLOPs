@@ -2,7 +2,7 @@ import threading
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
 
 from app.core.constants import (
     DEFAULT_CONFIDENCE,
@@ -10,12 +10,14 @@ from app.core.constants import (
     MAX_UPLOAD_BYTES,
     MONITOR_CONFIDENCE,
     QUEUE_TIMEOUT_SECONDS,
+    SAVE_TESTS,
 )
 from app.core.exception import ServiceBusyError
 from app.core.logger import get_logger
 from app.entity.schemas import Detection, HealthResponse, PredictResponse
 from app.inference.predictor import decode_image
 from app.monitoring.drift import describe
+from app.monitoring.tests_store import save_test
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -38,23 +40,34 @@ def drift(request: Request) -> dict:
     return recorder.status()
 
 
+@router.get("/models")
+def models(request: Request) -> list[dict]:
+    """The models you can choose in /predict, with their accuracy."""
+    return request.app.state.models.scores()
+
+
 # A plain `def`: FastAPI runs it in a worker thread, so the server stays responsive
 @router.post("/predict")
 def predict(
     request: Request,
+    after: BackgroundTasks,
     file: Annotated[UploadFile, File()],
     confidence: Annotated[float, Query(ge=0.01, le=1)] = DEFAULT_CONFIDENCE,
+    model: Annotated[str | None, Query(description="A version from /models")] = None,
+    closer: Annotated[bool, Query(description="Slower: also finds tiny objects")] = False,
 ) -> PredictResponse:
     if (file.size or 0) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, f"File is larger than {MAX_UPLOAD_BYTES // 1024**2} MB")
-    image = decode_image(file.file.read())
-    detector, recorder = request.app.state.models.loaded
+    data = file.file.read()
+    image = decode_image(data)
+    detector, recorder = request.app.state.models.get(model)
 
     if not _slots.acquire(timeout=QUEUE_TIMEOUT_SECONDS):
         raise ServiceBusyError("Too many requests, try again shortly")
     try:
         start = time.perf_counter()
-        boxes, scores, classes = detector.predict(image, min(confidence, MONITOR_CONFIDENCE))
+        find = detector.predict_closer if closer else detector.predict
+        boxes, scores, classes = find(image, min(confidence, MONITOR_CONFIDENCE))
         elapsed = (time.perf_counter() - start) * 1000
     finally:
         _slots.release()
@@ -63,7 +76,7 @@ def predict(
         (detector.names[c], s, b)
         for b, s, c in zip(boxes.tolist(), scores.tolist(), classes.tolist(), strict=True)
     ]
-    if recorder:
+    if recorder and not closer:  # looking closer finds more, which would look like drift
         try:
             seen = [(name, s) for name, s, _ in found if s >= MONITOR_CONFIDENCE]
             record = describe(image, [s for _, s in seen], [name for name, _ in seen])
@@ -72,7 +85,7 @@ def predict(
             logger.exception("Cannot record this prediction")
 
     height, width = image.shape[:2]
-    return PredictResponse(
+    response = PredictResponse(
         model_version=detector.version,
         width=width,
         height=height,
@@ -83,3 +96,7 @@ def predict(
             if s >= confidence
         ],
     )
+    if SAVE_TESTS:  # after the answer is sent, so nobody waits for the disk
+        settings = {"closer": closer, "confidence": confidence}
+        after.add_task(save_test, data, {**settings, **response.model_dump()})
+    return response

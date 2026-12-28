@@ -231,3 +231,4 @@ mlflow.db
 
 # Model folders (a models/trained.dvc file is still tracked)
 /models/*/
+/models/active.txt

@@ -10,6 +10,7 @@ services:
     user: "${UID:-1000}:${GID:-1000}"   # so the logs belong to you
     environment:
       MONITORING_DIR: /monitoring/live
+      TESTS_DIR: /monitoring/tests
       BASE_MODEL: ${BASE_MODEL:-yolo26n}
       MODEL_VERSION: ${MODEL_VERSION:-}   # set to a folder name in models/trained to pin it
     read_only: true

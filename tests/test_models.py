@@ -2,7 +2,7 @@ import pytest
 
 from app.core.exception import ModelNotReadyError
 from app.inference.manager import ModelManager
-from app.inference.registry import candidates, publish, read_metadata
+from app.inference.registry import activate, candidates, find, publish, read_metadata
 
 
 def manager(models_dir, pinned=None):
@@ -55,3 +55,16 @@ def test_publish_creates_a_complete_model(models_dir, tmp_path):
     assert read_metadata(path) == {"version": "v1"}
     assert (path / "best.pt").read_text() == "m.pt"
     assert (path / "reference.jsonl").is_file()
+
+
+def test_upgrade_and_going_back(models_dir, add_model):
+    add_model("base/yolo26n")
+    add_model("base/yolo26m")
+    add_model("trained/20260101T000000Z")
+    models = manager(models_dir)
+    for version in ("yolo26m", "20260101T000000Z", "yolo26n"):
+        activate(models_dir, find(models_dir, version))
+        models.refresh()
+        assert models.detector.version == version
+    with pytest.raises(LookupError, match="yolo26m"):
+        find(models_dir, "unknown")
