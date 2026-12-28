@@ -2,9 +2,9 @@
 
 Find objects in photos: the model gets a photo and returns **what** is in it and **where**. It is a YOLO26 model fine-tuned on PASCAL VOC 2012 (20 classes), with versioned data, tracked experiments and an API.
 
-> **Status:** the data is ready and the baseline is measured. Next: fix the pipeline paths, then validate the data and train.
+> **Status:** the pipeline, API and Docker image work. The API serves the pretrained YOLO26n until the first trained model is released. Next: train on a GPU.
 
-**Contents:** [Workflow](#workflow) · [Roadmap](#roadmap) · [Dataset](#dataset) · [Model plan](#model-plan) · [Evaluation](#evaluation) · [Features](#features) · [Setup](#setup) · [Daily workflow](#daily-workflow) · [Structure](#project-structure) · [Known issues](#known-issues)
+**Contents:** [Workflow](#workflow) · [Roadmap](#roadmap) · [Dataset](#dataset) · [Model plan](#model-plan) · [Evaluation](#evaluation) · [Features](#features) · [Setup](#setup) · [Run the API](#run-the-api) · [Train and release](#train-and-release) · [Track experiments and drift](#track-experiments-and-drift) · [Daily workflow](#daily-workflow) · [Structure](#project-structure) · [Known issues](#known-issues)
 
 ## Workflow
 
@@ -37,17 +37,17 @@ flowchart TD
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 0 | Project setup | `dvc repro` works from `configs/` | In progress |
+| 0 | Project setup | `dvc repro configs/dvc.yaml:validate` works | Done |
 | 1 | Explore the data | Object counts per class match the dataset (15,774 in VOC train) | To do |
 | 2 | Draw boxes | XML and YOLO boxes land in the same place | To do |
 | 3 | Prepare | Train, val and test folders are created | Done |
-| 4 | Compare boxes (IoU) | Same box gives 1.0, separate boxes give 0 | To do |
-| 5 | Validate | A deliberately broken label is caught | To do |
-| 6 | Train | A short CPU run works, then full GPU training | To do |
+| 4 | Compare boxes (IoU) | Same box gives 1.0, separate boxes give 0 | Done |
+| 5 | Validate | A deliberately broken label is caught | Done |
+| 6 | Train | A short CPU run works, then full GPU training | CPU run done, GPU to do |
 | 7 | Evaluate | The fine-tuned model beats the baseline | To do |
-| 8 | Export | ONNX and `.pt` scores are nearly equal | To do |
-| 9 | Serve | The API returns correct boxes from Docker | To do |
-| 10 | Automate | Tests run on every push | To do |
+| 8 | Export | ONNX and `.pt` scores are nearly equal | Done |
+| 9 | Serve | The API returns correct boxes from Docker | Done |
+| 10 | Automate | Tests run on every push | Written, runs after the first push |
 
 ## Dataset
 
@@ -86,17 +86,16 @@ Start from COCO weights, because COCO already covers all 20 VOC classes. Change 
 
 Use Ultralytics' default augmentation first (flips, colour, scale, mosaic). It applies to training photos only.
 
-### Early results, before fine-tuning
+### Baseline, before fine-tuning
 
-A quick check on 100 val photos (213 objects, 18 of the 20 classes), on an Intel i5-9500T CPU:
+All 571 val photos, measured through the same code and ONNX file that the API uses, on an Intel i5-9500T CPU:
 
 | Model | mAP50 | mAP50-95 | Time per photo |
 |---|---|---|---|
-| YOLO26n | 0.838 | 0.675 | 0.13 s |
-| YOLO26m | 0.921 | 0.752 | 0.66 s |
-| YOLO26x | 0.907 | 0.784 | 1.80 s |
+| YOLO26n | 0.806 | 0.642 | 23 ms |
+| YOLO26m | 0.883 | 0.730 | 170 ms |
 
-The sample is small, so run 0 will measure the baseline again on all 571 val photos.
+On 100 of these photos, YOLO26n scored 0.675 mAP50-95 both in PyTorch and as ONNX.
 
 ## Evaluation
 
@@ -107,25 +106,26 @@ The sample is small, so run 0 will measure the baseline again on all 571 val pho
 A new model replaces the current one only if:
 1. mAP50-95 on val improves by at least 0.01.
 2. No class loses more than 0.05 AP.
-3. It takes less than 0.3 s per photo on the CPU above.
-4. Its ONNX version scores nearly the same as the `.pt`.
+3. It takes less than 300 ms per photo.
+
+`release` checks these rules on the ONNX file itself. The limits are in `configs/params.yaml`.
 
 `difficult` objects are missing from the test labels, so finding one counts as a false alarm. Scores are therefore not directly comparable with official VOC results.
 
 ## Features
 
 **First version**
-- [ ] `POST /predict`: upload a photo, get names, scores and boxes
-- [ ] `GET /health`: check that the service and model are ready
-- [ ] Clear errors for files that aren't images
-- [ ] Docker image without the training packages
-- [ ] MLflow record of every run, with its settings and data version
+- [x] `POST /predict`: upload a photo, get names, scores and boxes
+- [x] `GET /health`: check that the service and model are ready
+- [x] Clear errors for files that aren't images
+- [x] Docker image without the training packages
+- [x] MLflow record of every run, with its settings and scores
 
 **Later**
 - [ ] Return the photo with the boxes drawn on it
 - [ ] Video and webcam input
 - [ ] Simple web page for trying the model
-- [ ] Monitoring of speed, confidence and class counts
+- [x] Monitoring of speed, confidence and class counts, with drift checks
 - [ ] Retraining when the incoming photos change
 
 ## Setup
@@ -142,22 +142,81 @@ uv run python -m pytest
 
 **Get the data:** DVC storage is currently a folder on the main development PC, so `dvc pull` doesn't work anywhere else yet. Until online storage is added, download the dataset from Kaggle and copy its inner `VOC2012_train_val` folder to `data/raw/VOC2012`.
 
-**Try a model on one photo.** The weights download automatically:
-
-```bash
-uv run yolo predict model=models/yolo26n.pt source=path/to/photo.jpg
-```
-
-**Draw the model architectures.** This needs `yolo26n.pt`, `yolo26m.pt` and `yolo26x.pt` in `models/`:
+**Draw the model architectures.** This needs `yolo26n.pt`, `yolo26m.pt` and `yolo26x.pt` in `models/base/<name>/`:
 
 ```bash
 uv run python -m app.utils.visulize_model    # saves runs/architecture.png
 ```
 
+## Run the API
+
+Docker needs a servable model. Create it once; this needs `models/base/yolo26n/yolo26n.pt` and the prepared data:
+
+```bash
+uv run python -m app.pipeline.release --base yolo26n
+docker compose up -d --build
+curl -F file=@photo.jpg "http://127.0.0.1:8000/predict?confidence=0.25"
+```
+
+Interactive docs: <http://127.0.0.1:8000/docs>. Without Docker: `uv run uvicorn app.main:app`.
+
+**Which model runs?** The newest one in `models/trained/`, or the base model if there is none. The API checks every 30 seconds and swaps without a restart. If a new model can't be loaded, the previous one stays in use.
+
+**Roll back:** `MODEL_VERSION=<folder name> docker compose up -d`
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `BASE_MODEL` | `yolo26n` | Used until a trained model exists |
+| `MODEL_VERSION` | – | Always use this trained version |
+| `INFERENCE_CONCURRENCY` | 2 | Predictions at the same time |
+| `INFERENCE_THREADS` | CPU cores ÷ concurrency | Threads per prediction |
+| `MAX_UPLOAD_MB` | 10 | Largest photo file |
+
+To change the last three in Docker, add them under `environment` in `compose.yaml`.
+
+**Speed** with YOLO26n on the CPU above: about 31 ms per request, and about 40 photos per second with 8 clients.
+
+## Train and release
+
+`train` stops if there is no GPU, because full training on a CPU takes days.
+
+- **On a PC with a GPU:** `uv run dvc repro configs/dvc.yaml` prepares, validates, trains and releases.
+- **On Colab or Kaggle:** train there, download `best.pt`, then run `uv run python -m app.pipeline.release --weights path/to/best.pt`.
+
+See the runs with `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`. After a release, version it with `uv run dvc add models/trained`.
+
+## Track experiments and drift
+
+```bash
+uv run python -m app.pipeline.track
+git add . && git commit -m "Update experiments and drift" && git push
+```
+
+| Tool | Keeps |
+|---|---|
+| MLflow | Every experiment, including failed and rejected ones: settings, scores, charts, weights, Git commit, uncommitted changes and data version. Also a drift chart per model. |
+| DVC | The prediction logs (`monitoring/history.dvc`) |
+| GitHub | Tables to read anywhere: [`reports/experiments.csv`](reports/experiments.csv), and `reports/drift.csv` after the first drift check |
+
+`train` and `release` log to MLflow by themselves. Open the charts with `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`. To use a shared MLflow server, for example from Colab, set `MLFLOW_TRACKING_URI`.
+
+**How drift is found:** the API logs every prediction (never the photo). Each group of 200 is compared with how the same model behaved on the val photos. `GET /drift` shows the last result, and drift is written to the API log as a warning.
+
+| Compared | What a change can mean |
+|---|---|
+| `brightness`, `contrast` | Darker, brighter or washed-out photos |
+| `objects`, `confidence` | Blur, noise, or things the model doesn't know |
+| `classes` | People send different subjects |
+
+The score is PSI: 0 means no change, and above 0.25 counts as drift. In a test, 12 groups of normal VOC photos stayed below 0.14, while dark, blurred, noisy or one-subject groups reached 0.43 or more. Change the limits with `DRIFT_WINDOW` and `DRIFT_LIMIT`.
+
+Drift says the input or the answers **changed**, not that the answers are wrong. Look at recent photos and label some of them before retraining.
+
 ## Daily workflow
 
 ```bash
-uv run dvc repro configs/dvc.yaml    # rebuild what changed (see Known issues)
+uv run dvc repro configs/dvc.yaml:validate   # rebuild and check the data
+uv run ruff check . && uv run pytest
 git add .
 git commit -m "Describe the change"
 git push                             # also runs dvc push
@@ -167,30 +226,36 @@ If the raw data changes, first run `uv run dvc add data/raw/VOC2012`.
 
 | Git stores | DVC stores | Neither stores |
 |---|---|---|
-| Code, settings, `.dvc` files, `dvc.lock` | Raw and processed photos and labels | `runs/`, `mlflow.db`, `*.pt`, `*.onnx`, `.env` |
+| Code, settings, `.dvc` files, `dvc.lock` | Raw and processed photos and labels, released models, prediction logs | `runs/`, `mlflow.db`, `*.pt`, `*.onnx`, `.env` |
 
 ## Project structure
 
 ```text
 app/
-  api/          API routes (planned)
-  core/         constants, logging, errors (planned)
-  entity/       typed settings and API schemas (planned)
-  inference/    ONNX predictor (planned)
-  pipeline/     prepare.py; validate, train, evaluate and export are planned
-  utils/        voc.py (labels), visulize_model.py (architecture picture)
-configs/        data.yaml, params.yaml, dvc.yaml
+  main.py       starts the API
+  api/          /predict and /health
+  core/         settings, errors, logging
+  entity/       API response formats
+  inference/    finds, loads, swaps and runs the ONNX model
+  monitoring/   logs predictions and checks them for drift
+  pipeline/     prepare, validate, train, evaluate, release, track
+  utils/        VOC labels, config files, architecture picture
+configs/        data.yaml, params.yaml, dvc.yaml, dvc.lock
 data/           raw and processed data, tracked by DVC
-models/         model weights, not in Git
+models/
+  base/<name>/        pretrained <name>.pt, model.onnx, metadata.json, reference.jsonl
+  trained/<version>/  best.pt, model.onnx, metadata.json, reference.jsonl
+monitoring/     live/ (API logs, this PC only) and history/ (snapshots in DVC)
+reports/        data check, release results, experiment and drift tables
 tests/          unit tests
+Dockerfile, compose.yaml, .github/workflows/ci.yml
 ```
 
 ## Known issues
 
-- [ ] **The pipeline doesn't run from `configs/` yet.** `configs/dvc.yaml` needs `wdir: ..` and must list its settings under `configs/params.yaml`. `prepare.py` must read `configs/params.yaml`.
-- [ ] **The root `dvc.lock` is out of date.** Delete it once `configs/dvc.lock` exists.
+- [ ] **No fine-tuned model yet.** Full training needs a GPU.
 - [ ] **DVC storage is on one PC.** Add online storage before GPU training.
-- [ ] **`[project.scripts]` in `pyproject.toml` points to a missing module.** Remove it.
+- [ ] **The API has no login**, so `compose.yaml` only opens it to this PC. Put it behind a login or gateway before exposing it.
 
 ## License
 

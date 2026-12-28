@@ -5,8 +5,8 @@ stages:
     deps:
     - path: app/pipeline/prepare.py
       hash: md5
-      md5: 83a4f95673be4c8cb06e37bdfe4304d8
-      size: 1591
+      md5: c195cb229b6701056e9d1bcda949fafb
+      size: 1901
     - path: app/utils/voc.py
       hash: md5
       md5: e00762828882d3fe9bf1cccae07c871e
@@ -21,7 +21,7 @@ stages:
       size: 1968641583
       nfiles: 40179
     params:
-      params.yaml:
+      configs/params.yaml:
         prepare:
           raw_dir: data/raw/VOC2012
           out_dir: data/processed
@@ -33,3 +33,24 @@ stages:
       md5: 6499a774d3b45523e5b542414f442c77.dir
       size: 1340602421
       nfiles: 23080
+  validate:
+    cmd: python -m app.pipeline.validate
+    deps:
+    - path: app/pipeline/validate.py
+      hash: md5
+      md5: 72c9b274d0bf9d57584154fcd93e9630
+      size: 2809
+    - path: configs/data.yaml
+      hash: md5
+      md5: 1c36677471fcb1284fe2f10b45bb2342
+      size: 254
+    - path: data/processed
+      hash: md5
+      md5: 6499a774d3b45523e5b542414f442c77.dir
+      size: 1340602421
+      nfiles: 23080
+    outs:
+    - path: reports/data.json
+      hash: md5
+      md5: f6609522f9486b8978df2228838d76ef
+      size: 1481

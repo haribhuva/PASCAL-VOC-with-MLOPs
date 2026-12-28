@@ -1,5 +1,8 @@
+# Run from the project root: dvc repro configs/dvc.yaml
+# `wdir: ..` makes every path below start at the project root.
 stages:
   prepare:
+    wdir: ..
     cmd: python -m app.pipeline.prepare
     deps:
       - data/raw/VOC2012
@@ -7,6 +10,48 @@ stages:
       - app/utils/voc.py
       - configs/data.yaml
     params:
-      - prepare
+      - configs/params.yaml:
+          - prepare
     outs:
       - data/processed
+
+  validate:
+    wdir: ..
+    cmd: python -m app.pipeline.validate
+    deps:
+      - data/processed
+      - app/pipeline/validate.py
+      - configs/data.yaml
+    metrics:
+      - reports/data.json:
+          cache: false
+
+  train:
+    wdir: ..
+    cmd: python -m app.pipeline.train
+    deps:
+      - data/processed
+      - reports/data.json   # only train on data that passed validation
+      - app/pipeline/train.py
+      - configs/data.yaml
+    params:
+      - configs/params.yaml:
+          - train
+    outs:
+      - runs/train/weights/best.pt
+
+  release:
+    wdir: ..
+    cmd: python -m app.pipeline.release
+    deps:
+      - runs/train/weights/best.pt
+      - app/pipeline/release.py
+      - app/pipeline/evaluate.py
+      - app/inference/predictor.py
+    params:
+      - configs/params.yaml:
+          - export
+          - release
+    metrics:
+      - reports/release.json:
+          cache: false

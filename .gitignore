@@ -228,3 +228,6 @@ mlruns/
 mlflow.db
 *.pt
 *.onnx
+
+# Model folders (a models/trained.dvc file is still tracked)
+/models/*/

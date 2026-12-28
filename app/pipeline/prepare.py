@@ -1,15 +1,28 @@
 import random
 import shutil
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
-import yaml
-
+from app.utils.config import load_class_names, load_params
 from app.utils.voc import read_split, xml_to_yolo_lines
 
 
+def convert(image_id: str, raw: Path, out: Path, split: str, names: list[str]) -> int:
+    """Write one photo and its label. Returns the number of objects."""
+    lines = xml_to_yolo_lines(raw / "Annotations" / f"{image_id}.xml", names)
+    # Only 'difficult' objects: not a true background image, so don't train on it
+    if not lines and split != "test":
+        return 0
+    photo = f"{image_id}.jpg"
+    shutil.copyfile(raw / "JPEGImages" / photo, out / "images" / split / photo)
+    (out / "labels" / split / f"{image_id}.txt").write_text("\n".join(lines))
+    return len(lines)
+
+
 def main() -> None:
-    params = yaml.safe_load(Path("params.yaml").read_text())["prepare"]
-    names = yaml.safe_load(Path("configs/data.yaml").read_text())["names"]
+    params = load_params("prepare")
+    names = load_class_names()
     raw, out = Path(params["raw_dir"]), Path(params["out_dir"])
 
     ids = sorted(read_split(raw / "ImageSets/Main/train.txt"))
@@ -21,22 +34,15 @@ def main() -> None:
         "test": read_split(raw / "ImageSets/Main/val.txt"),  # official val = our test
     }
 
+    # Start empty: a photo left over from an older split could end up in both train and val
+    shutil.rmtree(out, ignore_errors=True)
     for split, split_ids in splits.items():
-        image_dir, label_dir = out / "images" / split, out / "labels" / split
-        image_dir.mkdir(parents=True, exist_ok=True)
-        label_dir.mkdir(parents=True, exist_ok=True)
-        images = objects = skipped = 0
-        for image_id in split_ids:
-            lines = xml_to_yolo_lines(raw / "Annotations" / f"{image_id}.xml", names)
-            # Only 'difficult' objects: not a true background image, so don't train on it
-            if not lines and split != "test":
-                skipped += 1
-                continue
-            shutil.copy2(raw / "JPEGImages" / f"{image_id}.jpg", image_dir)
-            (label_dir / f"{image_id}.txt").write_text("\n".join(lines))
-            images += 1
-            objects += len(lines)
-        print(f"{split}: {images} images, {objects} objects, {skipped} skipped")
+        for kind in ("images", "labels"):
+            (out / kind / split).mkdir(parents=True)
+        with ThreadPoolExecutor() as pool:
+            job = partial(convert, raw=raw, out=out, split=split, names=names)
+            counts = list(pool.map(job, split_ids))
+        print(f"{split}: {len(counts)} photos, {sum(counts)} objects, {counts.count(0)} empty")
 
 
 if __name__ == "__main__":

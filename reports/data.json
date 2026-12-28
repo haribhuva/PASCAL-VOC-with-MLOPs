@@ -1,0 +1,80 @@
+{
+  "train": {
+    "images": 5146,
+    "objects": 12207,
+    "per_class": {
+      "aeroplane": 391,
+      "bicycle": 322,
+      "bird": 501,
+      "boat": 373,
+      "bottle": 557,
+      "bus": 265,
+      "car": 920,
+      "cat": 548,
+      "chair": 1081,
+      "cow": 270,
+      "diningtable": 277,
+      "dog": 692,
+      "horse": 302,
+      "motorbike": 322,
+      "person": 3711,
+      "pottedplant": 425,
+      "sheep": 376,
+      "sofa": 255,
+      "train": 266,
+      "tvmonitor": 353
+    }
+  },
+  "val": {
+    "images": 571,
+    "objects": 1402,
+    "per_class": {
+      "aeroplane": 41,
+      "bicycle": 31,
+      "bird": 59,
+      "boat": 53,
+      "bottle": 72,
+      "bus": 27,
+      "car": 93,
+      "cat": 57,
+      "chair": 97,
+      "cow": 20,
+      "diningtable": 27,
+      "dog": 64,
+      "horse": 48,
+      "motorbike": 35,
+      "person": 483,
+      "pottedplant": 59,
+      "sheep": 24,
+      "sofa": 26,
+      "train": 47,
+      "tvmonitor": 39
+    }
+  },
+  "test": {
+    "images": 5823,
+    "objects": 13841,
+    "per_class": {
+      "aeroplane": 433,
+      "bicycle": 358,
+      "bird": 559,
+      "boat": 424,
+      "bottle": 630,
+      "bus": 301,
+      "car": 1004,
+      "cat": 612,
+      "chair": 1176,
+      "cow": 298,
+      "diningtable": 305,
+      "dog": 759,
+      "horse": 360,
+      "motorbike": 356,
+      "person": 4372,
+      "pottedplant": 489,
+      "sheep": 413,
+      "sofa": 285,
+      "train": 315,
+      "tvmonitor": 392
+    }
+  }
+}
